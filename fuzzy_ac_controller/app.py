@@ -1,8 +1,3 @@
-"""Система нечеткого управления кондиционером — настольное приложение на PyQt5 с QSS.
-
-Вычислительная модель Мамдани находится в fuzzy_engine.py и не изменяется.
-Графики построены на Matplotlib и встроены в Qt-интерфейс.
-"""
 from __future__ import annotations
 
 import csv
@@ -15,7 +10,7 @@ import matplotlib
 matplotlib.use("Qt5Agg")
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 — регистрирует 3D-проекцию.
+from mpl_toolkits.mplot3d import Axes3D
 
 from PyQt5.QtCore import Qt, QSignalBlocker, QLocale
 from PyQt5.QtGui import QFont, QColor
@@ -51,10 +46,8 @@ from fuzzy_engine import FuzzyACController, run_experiments
 
 APP_DIR = Path(__file__).resolve().parent
 
-# Palette shared by Qt widgets and Matplotlib plots.
 COLORS = {
-    # Основная гамма — белый и фиолетовый; розовый используется только
-    # как интерактивный hover-акцент, а не как цвет фона приложения.
+
     "navy": "#35204F", "navy_2": "#4B2D6D",
     "blue": "#7042A5", "blue_soft": "#EEE8F7",
     "teal": "#8054B5", "teal_soft": "#F3EFF9",
@@ -64,8 +57,6 @@ COLORS = {
     "surface": "#FFFFFF", "canvas": "#FFFFFF",
 }
 
-# Различимые цвета кривых на графиках. Фиолетовый остаётся главным цветом
-# интерфейса, а сами лингвистические термы получают разные оттенки для чтения.
 TERM_COLORS = [
     "#4B2678", "#168AAD", "#2A9D68", "#E3A12F", "#D65A68", "#7966B2", "#8C9A45",
 ]
@@ -152,7 +143,6 @@ def make_figure_canvas(figsize: tuple[float, float] = (4.4, 2.7)) -> tuple[Figur
 
 
 class FiredRuleDelegate(QStyledItemDelegate):
-    """Рисует нежно-розовую подсветку для активных правил (как на скриншоте)."""
 
     def paint(self, painter, option, index) -> None:
         alpha = index.data(Qt.UserRole)
@@ -172,7 +162,6 @@ class FiredRuleDelegate(QStyledItemDelegate):
 
 
 class ClimaLogicApp(QMainWindow):
-    """Главное окно системы нечеткого управления кондиционером на PyQt5."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -194,9 +183,6 @@ class ClimaLogicApp(QMainWindow):
         self._update_all()
         self.show_page("controller")
 
-    # ------------------------------------------------------------------
-    # Main shell and navigation
-    # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         root = QWidget()
         root.setObjectName("CentralRoot")
@@ -212,7 +198,6 @@ class ClimaLogicApp(QMainWindow):
         side.setContentsMargins(14, 18, 14, 18)
         side.setSpacing(8)
 
-        # Боковое меню без брендовой картинки и лишнего заголовка.
         side.addSpacing(4)
         nav_items = [
             ("controller", "⌂", "Контроллер"),
@@ -318,9 +303,6 @@ class ClimaLogicApp(QMainWindow):
         elif key == "rules":
             self._refresh_rules_page()
 
-    # ------------------------------------------------------------------
-    # Controller page
-    # ------------------------------------------------------------------
     def _build_controller_page(self) -> None:
         page, layout = self._wrap_page("controller")
         input_row = QHBoxLayout()
@@ -444,9 +426,6 @@ class ClimaLogicApp(QMainWindow):
         self.hum_slider.valueChanged.connect(self._on_hum_slider)
         self.hum_spin.valueChanged.connect(self._on_hum_spin)
 
-    # ------------------------------------------------------------------
-    # Graphs page: fuzzification, fuzzy inference, aggregation and surface
-    # ------------------------------------------------------------------
     def _build_graphs_page(self) -> None:
         page, layout = self._wrap_page("graphs")
 
@@ -468,8 +447,7 @@ class ClimaLogicApp(QMainWindow):
             card, card_layout = make_card(title)
             canvas.setMinimumHeight(310 if row == 2 else 300)
             card_layout.addWidget(canvas, 1)
-            # График выходных термов занимает всю ширину: это отдельная
-            # самостоятельная визуализация, а не маленькая вспомогательная диаграмма.
+
             if row == 2:
                 grid.addWidget(card, row, col, 1, 2)
             else:
@@ -486,9 +464,6 @@ class ClimaLogicApp(QMainWindow):
         layout.addWidget(surface_card)
         layout.addStretch(1)
 
-    # ------------------------------------------------------------------
-    # Membership-function parameter page (table, no plots)
-    # ------------------------------------------------------------------
     def _build_membership_page(self) -> None:
         page, layout = self._wrap_page("membership")
 
@@ -532,9 +507,7 @@ class ClimaLogicApp(QMainWindow):
                 self.membership_table.setItem(row, col, item)
             self.membership_table.setRowHeight(row, 30)
 
-    # ------------------------------------------------------------------
-    # Rules page
-    # ------------------------------------------------------------------
+
     def _build_rules_page(self) -> None:
         page, layout = self._wrap_page("rules")
 
@@ -555,9 +528,7 @@ class ClimaLogicApp(QMainWindow):
         layout.addWidget(fired_card)
         layout.addStretch(1)
 
-    # ------------------------------------------------------------------
-    # Experiments page
-    # ------------------------------------------------------------------
+
     def _build_experiments_page(self) -> None:
         page, layout = self._wrap_page("experiments")
 
@@ -603,9 +574,7 @@ class ClimaLogicApp(QMainWindow):
         self.run_experiments_button.clicked.connect(self._load_experiments)
         self.export_button.clicked.connect(self._export_experiments)
 
-    # ------------------------------------------------------------------
-    # Input handlers and refresh
-    # ------------------------------------------------------------------
+
     def _on_temp_slider(self, raw: int) -> None:
         value = raw / 2.0
         blocker = QSignalBlocker(self.temp_spin)
@@ -661,9 +630,7 @@ class ClimaLogicApp(QMainWindow):
         elif self.active_page == "rules":
             self._refresh_rules_page()
 
-    # ------------------------------------------------------------------
-    # Plot styling and graph rendering
-    # ------------------------------------------------------------------
+
     @staticmethod
     def _style_axis(ax, *, y_label: str = "Степень принадлежности") -> None:
         ax.set_facecolor("#FFFFFF")
@@ -711,7 +678,6 @@ class ClimaLogicApp(QMainWindow):
     def _draw_graphs_page(self) -> None:
         result = self.current_result
 
-        # 1. Фаззификация температуры.
         self.graph_temp_fig.clear()
         ax_t = self.graph_temp_fig.add_subplot(111)
         self._draw_single_membership(
@@ -723,7 +689,6 @@ class ClimaLogicApp(QMainWindow):
         self.graph_temp_fig.tight_layout(pad=1.4, rect=(0, 0, 1, 0.84))
         self.graph_temp_canvas.draw_idle()
 
-        # 2. Фаззификация влажности.
         self.graph_hum_fig.clear()
         ax_h = self.graph_hum_fig.add_subplot(111)
         self._draw_single_membership(
@@ -735,7 +700,6 @@ class ClimaLogicApp(QMainWindow):
         self.graph_hum_fig.tight_layout(pad=1.4, rect=(0, 0, 1, 0.84))
         self.graph_hum_canvas.draw_idle()
 
-        # 3. Нечёткий вывод: функции заключений после импликации min.
         self.graph_inference_fig.clear()
         ax_i = self.graph_inference_fig.add_subplot(111)
         x = result.output_universe
@@ -762,7 +726,6 @@ class ClimaLogicApp(QMainWindow):
         self.graph_inference_fig.tight_layout(pad=1.4, rect=(0, 0, 1, 0.86))
         self.graph_inference_canvas.draw_idle()
 
-        # 4. Агрегированная выходная функция после объединения max.
         self.graph_aggregated_fig.clear()
         ax_a = self.graph_aggregated_fig.add_subplot(111)
         for index, (name, membership) in enumerate(self.controller.OUTPUT_TERMS.items()):
@@ -794,9 +757,6 @@ class ClimaLogicApp(QMainWindow):
         self.graph_aggregated_fig.tight_layout(pad=1.4, rect=(0, 0, 1, 0.86))
         self.graph_aggregated_canvas.draw_idle()
 
-        # 5. Отдельная фаззификация мощности: показываем все выходные
-        # функции принадлежности (треугольные/трапециевидные термы) целиком.
-        # Чёткое значение мощности отмечается вертикалью, а степени μ — точками.
         self.graph_output_fuzz_fig.clear()
         ax_o = self.graph_output_fuzz_fig.add_subplot(111)
         output_x = np.linspace(0.0, 100.0, 700)
@@ -827,8 +787,7 @@ class ClimaLogicApp(QMainWindow):
         ax_o.set_xlim(0, 100)
         ax_o.set_xlabel("Мощность охлаждения, %", fontsize=8, color=COLORS["muted"])
         self._style_axis(ax_o)
-        # Заголовок уже есть у карточки Qt; не дублируем его внутри графика,
-        # чтобы легенда не сталкивалась с заголовком и сами кривые были крупнее.
+
         ax_o.legend(
             loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4,
             frameon=False, fontsize=7.5, handlelength=1.8,
@@ -836,7 +795,7 @@ class ClimaLogicApp(QMainWindow):
         self.graph_output_fuzz_fig.tight_layout(pad=1.6, rect=(0, 0, 1, 0.87))
         self.graph_output_fuzz_canvas.draw_idle()
 
-        # 6. Поверхность управления и текущая рабочая точка.
+
         self._draw_surface_axes()
 
     def _draw_surface_axes(self) -> None:
@@ -890,9 +849,7 @@ class ClimaLogicApp(QMainWindow):
         self.surface_fig.tight_layout(pad=2.0)
         self.surface_canvas.draw_idle()
 
-    # ------------------------------------------------------------------
-    # Full list of fuzzy IF–THEN rules and fired rules
-    # ------------------------------------------------------------------
+
     def _refresh_rules_page(self) -> None:
         result = self.current_result
         activation_by_rule = {
@@ -935,9 +892,7 @@ class ClimaLogicApp(QMainWindow):
             self.controller_fired_table.setItem(row, 1, alpha_item)
             self.controller_fired_table.setRowHeight(row, 34)
 
-    # ------------------------------------------------------------------
-    # Experiments and model checks
-    # ------------------------------------------------------------------
+
     def _load_experiments(self) -> None:
         self.experiment_rows = run_experiments(self.controller)
         self.experiment_table.setRowCount(len(self.experiment_rows))
@@ -1025,7 +980,6 @@ def load_qss(app: QApplication) -> None:
     if qss_path.exists():
         app.setStyleSheet(qss_path.read_text(encoding="utf-8") + NAV_QSS)
     else:
-        # Safe minimal fallback: the separately delivered styles.qss is the primary theme.
         app.setStyleSheet(
             "QWidget { font-family: 'Segoe UI'; color: #30263B; } "
             "QWidget#CentralRoot { background: #FFFFFF; }" + NAV_QSS

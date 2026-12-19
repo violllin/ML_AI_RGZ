@@ -1,9 +1,3 @@
-"""Модуль нечеткого контроллера кондиционера.
-
-Реализация без scikit-fuzzy: все этапы нечеткого вывода доступны явно,
-что удобно для учебного анализа и пошаговой визуализации.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -32,7 +26,6 @@ class MembershipFunction:
             raise ValueError("Параметры функции должны быть неубывающими")
 
     def evaluate(self, x: float | np.ndarray) -> float | np.ndarray:
-        """Вычислить степень принадлежности в диапазоне [0, 1]."""
         values = np.asarray(x, dtype=float)
         if self.kind == "triangle":
             a, b, c = self.parameters
@@ -77,7 +70,6 @@ class MembershipFunction:
 
 @dataclass(frozen=True)
 class FuzzyRule:
-    """Правило вида ЕСЛИ температура ... И влажность ... ТО охлаждение ..."""
 
     temperature_term: str
     humidity_term: str
@@ -115,20 +107,6 @@ class InferenceResult:
 
 
 class FuzzyACController:
-    """Система Мамдани с min/max-операциями и дискретным центроидом.
-
-    Области определения:
-      * температура воздуха: 16..35 °C;
-      * относительная влажность: 20..90 %;
-      * мощность охлаждения: 0..100 %.
-
-    Вычислительная схема:
-      1. фаззификация входов;
-      2. активация правил через минимум (И);
-      3. агрегация одинаковых заключений через максимум;
-      4. импликация min и аккумуляция max;
-      5. дефаззификация дискретным центроидом.
-    """
 
     TEMPERATURE_RANGE = (16.0, 35.0)
     HUMIDITY_RANGE = (20.0, 90.0)
@@ -166,8 +144,6 @@ class FuzzyACController:
         ),
     }
 
-    # Строки — термы температуры от «холодно» к «жарко»;
-    # столбцы — термы влажности от «сухо» к «очень влажно».
     RULE_MATRIX: Tuple[Tuple[str, ...], ...] = (
         ("Выкл.", "Выкл.", "Выкл.", "Выкл.", "Выкл."),
         ("Выкл.", "Выкл.", "Очень низкая", "Очень низкая", "Низкая"),
@@ -212,13 +188,11 @@ class FuzzyACController:
         return result
 
     def evaluate(self, temperature: float, humidity: float) -> InferenceResult:
-        """Выполнить полный цикл нечеткого вывода."""
         temperature = self._validate_input(
             temperature, self.TEMPERATURE_RANGE, "Температура"
         )
         humidity = self._validate_input(humidity, self.HUMIDITY_RANGE, "Влажность")
 
-        # 1. Фаззификация: степени принадлежности двух измерений всем термам.
         temp_memberships = {
             name: float(term.evaluate(temperature))
             for name, term in self.TEMPERATURE_TERMS.items()
@@ -228,7 +202,6 @@ class FuzzyACController:
             for name, term in self.HUMIDITY_TERMS.items()
         }
 
-        # 2. Активация: AND = min для антецедентов каждого правила.
         fired: list[FiredRule] = []
         for rule in self.rules:
             temp_degree = temp_memberships[rule.temperature_term]
@@ -239,7 +212,7 @@ class FuzzyACController:
                     FiredRule(rule, temp_degree, humidity_degree, float(strength))
                 )
 
-        # 3. Агрегация правил с одинаковым заключением: OR = max.
+
         consequent_strengths = {name: 0.0 for name in self.OUTPUT_TERMS}
         for item in fired:
             consequent = item.rule.cooling_term
@@ -247,7 +220,6 @@ class FuzzyACController:
                 consequent_strengths[consequent], item.activation
             )
 
-        # 4. Импликация min (усечение функции заключения), аккумуляция max.
         aggregated = np.zeros_like(self.output_universe, dtype=float)
         for consequent, strength in consequent_strengths.items():
             if strength <= 0.0:
@@ -255,12 +227,10 @@ class FuzzyACController:
             clipped = np.minimum(strength, self._output_curves[consequent])
             aggregated = np.maximum(aggregated, clipped)
 
-        # 5. Дефаззификация. На равномерной сетке дискретный центроид —
-        # взвешенное среднее точек выходного интервала.
+
         denominator = float(np.sum(aggregated))
         if denominator <= np.finfo(float).eps:
-            # При заданных функциях входы всегда покрыты; это страховка от
-            # случайного изменения базы знаний или функций принадлежности.
+
             crisp = 0.0
         else:
             crisp = float(np.sum(self.output_universe * aggregated) / denominator)
@@ -288,7 +258,6 @@ class FuzzyACController:
         temperature_points: int = 41,
         humidity_points: int = 41,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Построить сетку поверхности управления (температура, влажность, выход)."""
         if temperature_points < 2 or humidity_points < 2:
             raise ValueError("Для поверхности требуется минимум две точки по каждой оси")
         temperatures = np.linspace(*self.TEMPERATURE_RANGE, temperature_points)
@@ -304,7 +273,6 @@ class FuzzyACController:
 
     @staticmethod
     def output_recommendation(power: float) -> str:
-        """Текстовая интерпретация рассчитанной мощности."""
         if power < 8:
             return "Охлаждение практически не требуется; кондиционер выключен или в режиме ожидания."
         if power < 25:
@@ -333,7 +301,6 @@ EXPERIMENTS: Tuple[tuple[str, float, float, str], ...] = (
 
 
 def run_experiments(controller: FuzzyACController | None = None) -> list[dict[str, float | str]]:
-    """Выполнить встроенный набор характерных экспериментов."""
     controller = controller or FuzzyACController()
     rows: list[dict[str, float | str]] = []
     for name, temperature, humidity, expected in EXPERIMENTS:

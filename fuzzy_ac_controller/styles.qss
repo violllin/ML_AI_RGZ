@@ -1,5 +1,3 @@
-/* ClimaLogic — чистая белая основа с фиолетовым акцентом.
-   Розовый применяется при наведении на интерактивные кнопки. */
 QWidget {
     font-family: "Segoe UI", "Arial";
     font-size: 10pt;
@@ -12,7 +10,6 @@ QStackedWidget#PageStack {
     background: #FFFFFF;
 }
 
-/* Левая панель остаётся почти белой, чтобы не окрашивать всё окно. */
 QFrame#Sidebar {
     background: #FFFFFF;
     border: none;
@@ -88,7 +85,6 @@ QLabel#MetricValue { color: #7042A5; font-size: 25pt; font-weight: 800; }
 QLabel#ResultValue { color: #FFFFFF; font-size: 32pt; font-weight: 800; padding: 2px 0 5px 0; }
 QLabel#ResultCaption { color: #E8DDF2; font-size: 9pt; }
 
-/* Ползунки: запас по высоте и отступы у дорожки не дают круглому бегунку обрезаться. */
 QSlider#TemperatureSlider,
 QSlider#HumiditySlider {
     min-height: 38px;
@@ -169,7 +165,6 @@ QLabel#SurfacePoint {
     font-weight: 750;
 }
 
-/* Любая кнопка получает розовый hover, обычное состояние остаётся фиолетовым/нейтральным. */
 QPushButton {
     outline: none;
     color: #56327F;
