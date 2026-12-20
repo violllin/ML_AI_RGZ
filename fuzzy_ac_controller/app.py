@@ -93,6 +93,10 @@ PAGE_META = {
     "membership": ("Функции принадлежности", "Типы функций принадлежности и параметры лингвистических термов."),
     "rules": ("База нечетких правил", ""),
     "experiments": ("Эксперименты", ""),
+    "analysis_data": (
+        "Анализ данных",
+        "Оценка адекватности по контрольным сценариям и чувствительности к небольшим изменениям входных данных.",
+    ),
 }
 
 
@@ -205,6 +209,7 @@ class ClimaLogicApp(QMainWindow):
             ("membership", "∿", "Функции принадлежности"),
             ("rules", "▦", "База правил"),
             ("experiments", "▤", "Эксперименты"),
+            ("analysis_data", "▧", "Анализ данных"),
         ]
         for key, glyph, title in nav_items:
             btn = QPushButton(f"{glyph}    {title}")
@@ -271,6 +276,7 @@ class ClimaLogicApp(QMainWindow):
         self._build_membership_page()
         self._build_rules_page()
         self._build_experiments_page()
+        self._build_analysis_data_page()
 
     def _wrap_page(self, key: str) -> tuple[QWidget, QVBoxLayout]:
         scroll = QScrollArea()
@@ -573,6 +579,222 @@ class ClimaLogicApp(QMainWindow):
 
         self.run_experiments_button.clicked.connect(self._load_experiments)
         self.export_button.clicked.connect(self._export_experiments)
+
+
+    def _build_analysis_data_page(self) -> None:
+        """Одна кнопка запускает анализ адекватности и локальной устойчивости."""
+        page, layout = self._wrap_page("analysis_data")
+
+        intro_card, intro_layout = make_card("Проверка модели")
+        action_row = QHBoxLayout()
+        self.run_analysis_button = QPushButton("▶  Выполнить анализ")
+        self.run_analysis_button.setObjectName("PrimaryButton")
+        self.analysis_status = QLabel("Анализ ещё не выполнялся")
+        self.analysis_status.setObjectName("MutedText")
+        action_row.addWidget(self.run_analysis_button)
+        action_row.addStretch(1)
+        action_row.addWidget(self.analysis_status)
+        intro_layout.addLayout(action_row)
+        layout.addWidget(intro_card)
+
+        table_card, table_layout = make_card("Таблица результатов анализа")
+        self.analysis_data_table = QTableWidget(0, 9)
+        self.analysis_data_table.setObjectName("DataTable")
+        self.analysis_data_table.setHorizontalHeaderLabels([
+            "Сценарий", "Температура\n°C", "Влажность\n%", "Терм влажности\n/ μ(H)",
+            "Исходная\nмощность P, %", "Среднее |ΔP| при\nΔT ±0,5 °C, п.п.",
+            "Среднее |ΔP| при\nΔH ±1 п.п.", "Ожидаемое поведение", "Адекватность",
+        ])
+        header = self.analysis_data_table.horizontalHeader()
+        # Таблица шире рабочей области окна, поэтому столбцы не сжимаются
+        # друг в друга: пользователь прокручивает её по горизонтали.
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(78)
+        header.setDefaultAlignment(Qt.AlignCenter)
+        header.setSectionsMovable(False)
+        for col, width in enumerate((105, 105, 95, 165, 115, 175, 175, 255, 120)):
+            self.analysis_data_table.setColumnWidth(col, width)
+        header.setMinimumHeight(66)
+        header.setMaximumHeight(92)
+        self.analysis_data_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.analysis_data_table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.analysis_data_table.setWordWrap(True)
+        self.analysis_data_table.setTextElideMode(Qt.ElideNone)
+        self.analysis_data_table.verticalHeader().setVisible(False)
+        self.analysis_data_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.analysis_data_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.analysis_data_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.analysis_data_table.setAlternatingRowColors(True)
+        self.analysis_data_table.setShowGrid(False)
+        self.analysis_data_table.setMinimumHeight(430)
+        self.analysis_data_table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        table_layout.addWidget(self.analysis_data_table)
+        layout.addWidget(table_card, 1)
+
+        metrics_card, metrics_layout = make_card(
+            "Анализ устойчивости к возмущениям входов",
+            "Среднее значение мощности, минимум и максимум рассчитываются по всей "
+            "области входов на сетке 41 × 41. Среднее |ΔP| показывает среднее "
+            "абсолютное изменение мощности при малых возмущениях каждого входа.",
+        )
+        self.analysis_metrics = QLabel(
+            "Нажмите «Выполнить анализ», чтобы рассчитать показатели."
+        )
+        self.analysis_metrics.setObjectName("ChecksSummary")
+        self.analysis_metrics.setWordWrap(True)
+        metrics_layout.addWidget(self.analysis_metrics)
+        self.analysis_details = QLabel("")
+        self.analysis_details.setObjectName("MutedText")
+        self.analysis_details.setWordWrap(True)
+        metrics_layout.addWidget(self.analysis_details)
+        layout.addWidget(metrics_card)
+
+        self.run_analysis_button.clicked.connect(self._run_data_analysis)
+
+    @staticmethod
+    def _expected_terms_for_scenario(expected: str) -> set[str]:
+        """Допустимые лингвистические термы для экспертной оценки сценария."""
+        text = expected.lower()
+        if "максимальн" in text:
+            return {"Очень высокая", "Максимальная"}
+        if "высокая" in text and "средняя" in text:
+            return {"Средняя", "Высокая", "Очень высокая"}
+        if "высокая" in text:
+            return {"Высокая", "Очень высокая", "Максимальная"}
+        if "слабое / умеренное" in text:
+            return {"Очень низкая", "Низкая", "Средняя"}
+        if "низкая мощность" in text:
+            return {"Очень низкая", "Низкая"}
+        if "минимальн" in text or "выключ" in text or "минимум" in text:
+            return {"Выкл.", "Очень низкая"}
+        return set(FuzzyACController.OUTPUT_TERMS)
+
+    def _run_data_analysis(self) -> None:
+        """Рассчитать адекватность и чувствительность к малым возмущениям."""
+        model = self.controller
+        scenario_rows = run_experiments(model)
+        self.analysis_data_table.setRowCount(len(scenario_rows))
+
+        passed = 0
+        all_temp_changes: list[float] = []
+        all_humidity_changes: list[float] = []
+        max_temp_change = 0.0
+        max_humidity_change = 0.0
+
+        t_min, t_max = model.TEMPERATURE_RANGE
+        h_min, h_max = model.HUMIDITY_RANGE
+        delta_t = 0.5
+        delta_h = 1.0
+
+        for row_index, row in enumerate(scenario_rows):
+            temperature = float(row["temperature"])
+            humidity = float(row["humidity"])
+            result = model.evaluate(temperature, humidity)
+            dominant_humidity_term = max(
+                result.humidity_memberships,
+                key=result.humidity_memberships.get,
+            )
+            dominant_degree = float(result.humidity_memberships[dominant_humidity_term])
+            expected_terms = self._expected_terms_for_scenario(str(row["expected"]))
+            is_adequate = result.output_term in expected_terms
+            passed += int(is_adequate)
+            base_power = float(result.cooling_power)
+
+            # Используются только допустимые возмущения: за границы диапазона
+            # входы не выходят, а усечённые до нулевого шага значения не усредняются.
+            temp_neighbors = []
+            if temperature - delta_t >= t_min:
+                temp_neighbors.append(temperature - delta_t)
+            if temperature + delta_t <= t_max:
+                temp_neighbors.append(temperature + delta_t)
+            humidity_neighbors = []
+            if humidity - delta_h >= h_min:
+                humidity_neighbors.append(humidity - delta_h)
+            if humidity + delta_h <= h_max:
+                humidity_neighbors.append(humidity + delta_h)
+
+            temp_changes = [
+                abs(float(model.evaluate(value, humidity).cooling_power) - base_power)
+                for value in temp_neighbors
+            ]
+            humidity_changes = [
+                abs(float(model.evaluate(temperature, value).cooling_power) - base_power)
+                for value in humidity_neighbors
+            ]
+            all_temp_changes.extend(temp_changes)
+            all_humidity_changes.extend(humidity_changes)
+            if temp_changes:
+                max_temp_change = max(max_temp_change, max(temp_changes))
+            if humidity_changes:
+                max_humidity_change = max(max_humidity_change, max(humidity_changes))
+
+            mean_temp_change = float(np.mean(temp_changes)) if temp_changes else 0.0
+            mean_humidity_change = float(np.mean(humidity_changes)) if humidity_changes else 0.0
+            values = [
+                f"{row_index + 1}. {row['scenario']}",
+                fmt(temperature, 1),
+                fmt(humidity, 1),
+                f"{dominant_humidity_term} ({fmt(dominant_degree, 2)})",
+                fmt(base_power, 2),
+                fmt(mean_temp_change, 2),
+                fmt(mean_humidity_change, 2),
+                str(row["expected"]),
+                "Соответствует" if is_adequate else "Проверить",
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                item.setTextAlignment(
+                    Qt.AlignCenter if col in (1, 2, 3, 4, 5, 6, 8)
+                    else Qt.AlignLeft | Qt.AlignVCenter
+                )
+                item.setToolTip(value)
+                if col == 8:
+                    item.setFont(QFont("Segoe UI", 9, QFont.Bold))
+                    item.setForeground(QColor("#2A8A5B" if is_adequate else "#B75B3D"))
+                self.analysis_data_table.setItem(row_index, col, item)
+        # Высота строк подстраивается под переносы длинных текстов.
+        self.analysis_data_table.resizeRowsToContents()
+        for row_index in range(len(scenario_rows)):
+            self.analysis_data_table.setRowHeight(
+                row_index, max(48, self.analysis_data_table.rowHeight(row_index))
+            )
+
+        # Статистики поверхности управления по всей области входов.
+        _, _, power_grid = model.calculate_surface(41, 41)
+        all_bounded = bool(np.all((power_grid >= 0.0) & (power_grid <= 100.0)))
+        min_power = float(np.min(power_grid))
+        max_power = float(np.max(power_grid))
+        mean_power = float(np.mean(power_grid))
+
+        # Контроль монотонного отклика на двух репрезентативных срезах.
+        temp_slice = [model.evaluate(t, 60).cooling_power for t in np.linspace(t_min, t_max, 30)]
+        humidity_slice = [model.evaluate(30, h).cooling_power for h in np.linspace(h_min, h_max, 30)]
+        temp_trend_ok = all(a <= b + 0.05 for a, b in zip(temp_slice, temp_slice[1:]))
+        humidity_trend_ok = all(a <= b + 0.05 for a, b in zip(humidity_slice, humidity_slice[1:]))
+
+        mean_temp_change = float(np.mean(all_temp_changes)) if all_temp_changes else 0.0
+        mean_humidity_change = float(np.mean(all_humidity_changes)) if all_humidity_changes else 0.0
+        self.analysis_status.setText("Анализ выполнен")
+        self.analysis_metrics.setText(
+            f"Адекватность: {passed} из {len(scenario_rows)} сценариев соответствуют "
+            f"ожидаемым экспертным оценкам.\n"
+            f"Мощность на всей области входов: минимум {fmt(min_power, 2)} %, "
+            f"среднее {fmt(mean_power, 2)} %, максимум {fmt(max_power, 2)} %.\n"
+            f"Проверка диапазона 0–100 %: "
+            f"{'пройдена' if all_bounded else 'обнаружен выход за диапазон'}."
+        )
+        self.analysis_details.setText(
+            f"Среднее абсолютное изменение мощности по допустимым возмущениям: "
+            f"при T ± 0,5 °C — {fmt(mean_temp_change, 2)} п.п. "
+            f"(максимум {fmt(max_temp_change, 2)} п.п.); "
+            f"при H ± 1 п.п. — {fmt(mean_humidity_change, 2)} п.п. "
+            f"(максимум {fmt(max_humidity_change, 2)} п.п.).\n"
+            f"Рост мощности при повышении температуры (H = 60 %): "
+            f"{'соблюдается' if temp_trend_ok else 'есть локальные отклонения'}; "
+            f"при повышении влажности (T = 30 °C): "
+            f"{'соблюдается' if humidity_trend_ok else 'есть локальные отклонения'}."
+        )
 
 
     def _on_temp_slider(self, raw: int) -> None:
