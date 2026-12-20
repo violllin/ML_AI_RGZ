@@ -101,7 +101,6 @@ PAGE_META = {
 
 
 def fmt(value: float, digits: int = 1) -> str:
-    """Форматировать число для русскоязычного интерфейса без лишних знаков."""
     return f"{value:.{digits}f}".replace(".", ",")
 
 
@@ -582,7 +581,6 @@ class ClimaLogicApp(QMainWindow):
 
 
     def _build_analysis_data_page(self) -> None:
-        """Одна кнопка запускает анализ адекватности и локальной устойчивости."""
         page, layout = self._wrap_page("analysis_data")
 
         intro_card, intro_layout = make_card("Проверка модели")
@@ -606,8 +604,6 @@ class ClimaLogicApp(QMainWindow):
             "Среднее |ΔP| при\nΔH ±1 п.п.", "Ожидаемое поведение", "Адекватность",
         ])
         header = self.analysis_data_table.horizontalHeader()
-        # Таблица шире рабочей области окна, поэтому столбцы не сжимаются
-        # друг в друга: пользователь прокручивает её по горизонтали.
         header.setSectionResizeMode(QHeaderView.Interactive)
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(78)
@@ -654,7 +650,6 @@ class ClimaLogicApp(QMainWindow):
 
     @staticmethod
     def _expected_terms_for_scenario(expected: str) -> set[str]:
-        """Допустимые лингвистические термы для экспертной оценки сценария."""
         text = expected.lower()
         if "максимальн" in text:
             return {"Очень высокая", "Максимальная"}
@@ -671,7 +666,6 @@ class ClimaLogicApp(QMainWindow):
         return set(FuzzyACController.OUTPUT_TERMS)
 
     def _run_data_analysis(self) -> None:
-        """Рассчитать адекватность и чувствительность к малым возмущениям."""
         model = self.controller
         scenario_rows = run_experiments(model)
         self.analysis_data_table.setRowCount(len(scenario_rows))
@@ -701,8 +695,6 @@ class ClimaLogicApp(QMainWindow):
             passed += int(is_adequate)
             base_power = float(result.cooling_power)
 
-            # Используются только допустимые возмущения: за границы диапазона
-            # входы не выходят, а усечённые до нулевого шага значения не усредняются.
             temp_neighbors = []
             if temperature - delta_t >= t_min:
                 temp_neighbors.append(temperature - delta_t)
@@ -753,21 +745,18 @@ class ClimaLogicApp(QMainWindow):
                     item.setFont(QFont("Segoe UI", 9, QFont.Bold))
                     item.setForeground(QColor("#2A8A5B" if is_adequate else "#B75B3D"))
                 self.analysis_data_table.setItem(row_index, col, item)
-        # Высота строк подстраивается под переносы длинных текстов.
         self.analysis_data_table.resizeRowsToContents()
         for row_index in range(len(scenario_rows)):
             self.analysis_data_table.setRowHeight(
                 row_index, max(48, self.analysis_data_table.rowHeight(row_index))
             )
 
-        # Статистики поверхности управления по всей области входов.
         _, _, power_grid = model.calculate_surface(41, 41)
         all_bounded = bool(np.all((power_grid >= 0.0) & (power_grid <= 100.0)))
         min_power = float(np.min(power_grid))
         max_power = float(np.max(power_grid))
         mean_power = float(np.mean(power_grid))
 
-        # Контроль монотонного отклика на двух репрезентативных срезах.
         temp_slice = [model.evaluate(t, 60).cooling_power for t in np.linspace(t_min, t_max, 30)]
         humidity_slice = [model.evaluate(30, h).cooling_power for h in np.linspace(h_min, h_max, 30)]
         temp_trend_ok = all(a <= b + 0.05 for a, b in zip(temp_slice, temp_slice[1:]))
